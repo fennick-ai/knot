@@ -46,5 +46,6 @@ h3{margin:4px 0;font-size:15px;color:var(--gold)}
  #left{display:none}#right{border-left:0;border-top:1px solid var(--line)}
  main.nol{grid-template-rows:minmax(0,1fr) 38vh}main.wide{grid-template-rows:1fr}
  .logo{display:none}#hud{max-width:70%}
+ #modes{top:auto;bottom:8px;left:8px;right:8px;justify-content:center;flex-wrap:wrap}#toast{bottom:78px}
 }
 #page{position:absolute;inset:0;overflow:auto;background:#0f1822;display:none;z-index:2}.levelchips{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.levelchips .tog{padding:2px 9px}

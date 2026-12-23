@@ -2,7 +2,7 @@
   const $ = s => document.querySelector(s), LV = window.LEVELS, N = 64, prm = K.params(N);
   const cv = $('#cv'), ctx = cv.getContext('2d');
   let tab = 'untie', lvl = null, S = null, hist = [], moves = 0, mode = 'slide', hintOn = false, colourOn = false;
-  let sugg = null, st = null, solved = false, startN = 0, grab = -1, target = null, jam = 0, dragMoved = 0, before = null, sbKnot = '3_1', sbLo = 5, sbHi = 8;
+  let flips = 0, sugg = null, st = null, solved = false, startN = 0, grab = -1, target = null, jam = 0, dragMoved = 0, before = null, sbKnot = '3_1', sbLo = 5, sbHi = 8;
   let myst = { col: false, det: false, jones: false, tries: 0 };
   let save = {}; try { save = JSON.parse(localStorage.getItem('knot1') || '{}'); } catch (e) { }
   const stars = id => save[id] || 0;
@@ -114,6 +114,10 @@
       const ang = Math.atan2(qy - py, qx - px); ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(qx - 14 * Math.cos(ang - 0.4), qy - 14 * Math.sin(ang - 0.4)); ctx.lineTo(qx - 14 * Math.cos(ang + 0.4), qy - 14 * Math.sin(ang + 0.4)); ctx.fill();
       ctx.beginPath(); ctx.arc(px, py, 12 + 3 * Math.sin(now / 150), 0, 7); ctx.stroke();
     }
+    if (mode === 'flip') {
+      ctx.strokeStyle = '#e8b85a'; ctx.lineWidth = 2.5;
+      for (const c of S.info.cr) { ctx.beginPath(); ctx.arc(v.ox + c.x * v.sc, v.oy + c.y * v.sc, v.sc * 0.05 * (1 + 0.1 * Math.sin(now / 180)), 0, 7); ctx.stroke(); }
+    }
     if (grab >= 0) {
       const p = S.ctrl[grab], [px, py] = toPx(p, v);
       ctx.strokeStyle = '#e8b85a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 14, 0, 7); ctx.stroke();
@@ -128,6 +132,11 @@
   cv.addEventListener('pointerdown', e => {
     if (!S || tab === 'atlas' || tab === 'learn') return;
     const p = worldOf(e); let bi = -1, bd = 1e9;
+    if (mode === 'flip') {
+      let ci = -1, cd = 0.09; S.info.cr.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < cd) { cd = d; ci = i; } });
+      if (ci >= 0) { const snap = S.ctrl.map(q => ({ ...q })); K.flip(S, ci); hist.push(snap); flips++; moves++; sfx.drop(); refresh(true); }
+      return;
+    }
     S.ctrl.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bi = i; } });
     if (bd > 0.13) return;
     cv.setPointerCapture(e.pointerId); grab = bi; target = p; dragMoved = 0; before = S.ctrl.map(q => ({ ...q }));
@@ -153,13 +162,13 @@
   }
   cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
   document.addEventListener('keydown', e => {
-    if (e.key === '1') setMode('slide'); else if (e.key === '2') setMode('over'); else if (e.key === '3') setMode('under');
+    if (e.key === '1') setMode('slide'); else if (e.key === '2') setMode('over'); else if (e.key === '3') setMode('under'); else if (e.key === '4') setMode('flip');
     else if (e.key === 'z' && (e.ctrlKey || e.metaKey || true) && !e.shiftKey && tab !== 'learn') undo();
     else if (e.key === 'h') { hintOn = !hintOn; renderRight(); }
   });
 
   // ---------- state & stats
-  function loadState(ctrl, pr) { sugg = null; S = K.state(ctrl, pr); hist = []; moves = 0; solved = false; grab = -1; startN = S.info.cr.length; myst = { col: false, det: false, jones: false, tries: 0 }; colourOn = false; hintOn = false; refresh(false); }
+  function loadState(ctrl, pr) { flips = 0; sugg = null; S = K.state(ctrl, pr); hist = []; moves = 0; solved = false; grab = -1; startN = S.info.cr.length; myst = { col: false, det: false, jones: false, tries: 0 }; colourOn = false; hintOn = false; refresh(false); }
   function undo() { if (!hist.length || solved) return; S.ctrl = hist.pop(); S.info = K.analyse(S.ctrl); refresh(false); }
   function renderStatsLive() { const n = S.info.cr.length; const e = $('#nn'); if (e) e.textContent = n; $('#hud').innerHTML = hudText(n); }
   let stT = 0;
@@ -174,7 +183,7 @@
     let g = '';
     if (tab === 'untie') g = 'Goal: 0 crossings';
     else if (tab === 'simplify') g = `Goal: ${lvl.goal} crossings, still a ${K.CATALOG.find(c => c.id === lvl.knot).name.toLowerCase()}`;
-    else if (tab === 'tie') g = lvl.cross != null ? `Goal: exactly ${lvl.cross} crossing${lvl.cross > 1 ? 's' : ''}` : `Goal: tie a ${K.CATALOG.find(c => c.id === lvl.goal).name.toLowerCase()}`;
+    else if (tab === 'tie') g = lvl.cross != null ? `Goal: exactly ${lvl.cross} crossing${lvl.cross > 1 ? 's' : ''}` : `Goal: tie a ${K.CATALOG.find(c => c.id === lvl.goal).name.toLowerCase()}${flips ? ' · ' + flips + ' swap' + (flips > 1 ? 's' : '') : ''}`;
     else if (tab === 'mystery') g = 'Is it knotted?';
     return `<b>${n} crossing${n === 1 ? '' : 's'}</b>${g}${moves ? ` · ${moves} move${moves === 1 ? '' : 's'}` : ''}`;
   }
@@ -187,7 +196,7 @@
     if (!ok) return;
     solved = true; sfx.win();
     let s = 1;
-    if (tab === 'tie') s = moves <= 6 ? 3 : moves <= 12 ? 2 : 1; else s = moves <= startN ? 3 : moves <= startN * 2 ? 2 : 1;
+    if (tab === 'tie') s = flips <= 2 ? 3 : flips <= 4 ? 2 : 1; else s = moves <= startN ? 3 : moves <= startN * 2 ? 2 : 1;
     setStars(lvl.id, s); showWin(s); renderLeft(); renderRight();
   }
   function showWin(s) {
@@ -228,8 +237,8 @@
     else ctrl = K.circle(N, 0.55, sd);
     loadState(ctrl, pr); renderLeft();
   }
-  function setMode(m) { mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
-  $('#modes').innerHTML = '<button data-m="slide" class="on" title="1">Slide</button><button data-m="over" title="2 / hold Shift">Lift over</button><button data-m="under" title="3 / hold Alt">Tuck under</button>';
+  function setMode(m) { if (m === 'flip' && !(tab === 'tie' || tab === 'sandbox')) return; mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
+  $('#modes').innerHTML = '<button data-m="slide" class="on" title="1">Slide</button><button data-m="over" title="2 / hold Shift">Lift over</button><button data-m="under" title="3 / hold Alt">Tuck under</button><button data-m="flip" id="mflip" title="4: click a crossing to swap which strand is on top">Swap crossing</button>';
   $('#modes').querySelectorAll('button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 
   function renderRight() {
@@ -263,11 +272,11 @@
     if (hid) {
       h += '<h2>Instruments</h2><div class="card">';
       h += `<div class="row"><button class="btn" id="icol" ${myst.col ? 'disabled' : ''}>3-colour test</button><span class="small">${myst.col ? (st.dg && K.tricolor(st.dg).colors ? 'colourable → it is knotted' : 'not colourable (no verdict)') : '−1 star'}</span></div>`;
-      h += `<div class="row"><button class="btn" id="idet" ${myst.det ? 'disabled' : ''}>Determinant</button><span class="small">${myst.det ? 'det = ' + st.det : '−1 star'}</span></div>`;
-      h += `<div class="row"><button class="btn" id="ijon" ${myst.jones ? 'disabled' : ''}>Jones polynomial</button><span class="small">${myst.jones ? K.jonesStr(st.V, 1) : '−2 stars'}</span></div></div>`;
+      h += `<div class="row"><button class="btn" id="idet" ${myst.det ? 'disabled' : ''}>Determinant</button><span class="small">${myst.det ? (st.det === 1 ? 'det = 1 (no verdict)' : 'det = ' + st.det + ' ≠ 1 → knotted') : '−1 star'}</span></div>`;
+      h += `<div class="row"><button class="btn" id="ijon" ${myst.jones ? 'disabled' : ''}>Jones polynomial</button><span class="small">${myst.jones ? (st.V && K.jonesKey(st.V) === K.jonesKey({ 0: 1 }) ? 'V = 1 (no verdict: unknot, or a knot that fools it)' : 'V = ' + K.jonesStr(st.V, 1) + ' ≠ 1 → knotted') : '−2 stars'}</span></div></div>`;
       h += '<h2>Your verdict</h2><div class="row"><button class="btn pri" id="vun">It’s an unknot</button><button class="btn pri" id="vkn">It’s knotted</button></div>';
     }
-    h += '<h2>Tools</h2><div class="row"><button class="btn" id="bundo">Undo</button><button class="btn" id="breset">Reset</button><button class="btn" id="btidy" title="Even out the spacing of the rope">Tidy</button><button class="tog ' + (hintOn ? 'on' : '') + '" id="bhint">Hint</button><button class="btn" id="bsug">Suggest a move</button></div>';
+    h += '<h2>Tools</h2><div class="row"><button class="btn" id="bundo">Undo</button><button class="btn" id="breset">Reset</button><button class="btn" id="btidy" title="Pull the rope taut: loops shrink, bends straighten. Never adds crossings.">Pull taut</button><button class="tog ' + (hintOn ? 'on' : '') + '" id="bhint">Hint</button><button class="btn" id="bsug">Suggest a move</button></div>';
     h += '<p class="small">Drag any point on the rope. It can’t pass through itself. Hold Shift (or choose Lift over) to put the grabbed strand on top; Alt (Tuck under) to tuck it below. Keys: 1 2 3 modes, Z undo, H hint.</p>';
     R.innerHTML = h;
     const tg = $('#tgt'); if (tg) { const x = tg.getContext('2d'); paint(x, 260, 150, K.state(K.catalogRope(lvl.goal, N)), { span: 1.7, minw: 5, colours: true }); }
@@ -293,7 +302,9 @@
     }, 30);
   }
   function tidy() {
-    let k = 0; const f = () => { const mv = K.tidy(S, prm, (tab === 'tie' || tab === 'sandbox') ? 1 : 0); k++; if (k < 30 && mv > 1e-3 && grab < 0) requestAnimationFrame(f); else refresh(false); }; f();
+    if (solved || grab >= 0) return;
+    hist.push(S.ctrl.map(q => ({ ...q }))); moves++;
+    let k = 0; const f = () => { const mv = K.tidy(S, prm, 1); k++; if (k < 40 && mv > 1e-3 && grab < 0) requestAnimationFrame(f); else refresh(true); }; f();
   }
   function verdict(knotted) {
     const truth = lvl.knot !== '0_1';
@@ -343,19 +354,21 @@
 <p><b>Jones polynomial.</b> Vaughan Jones found it in 1984, to the surprise of the field. Replace each crossing in all possible ways by two smoothings, count the loops you get, weight each by a power of A, sum, and correct by the writhe. The trefoil and its mirror give different polynomials, so the Jones polynomial can tell left from right. Nobody knows whether any non-trivial knot has Jones polynomial 1.</p>
 <canvas data-id="4_1"></canvas>
 <p>The figure-eight is not three-colourable and its determinant 5 looks harmless, but its Jones polynomial is not 1, so it can never be untied.</p>
+<h1>Passing the rope through itself</h1>
+<p>One thing in this game <i>does</i> break the rule: <b>Swap crossing</b> in the Tie and Sandbox tabs. Changing a single crossing is the one move that can turn a knot into another knot, which is exactly what tying one is. The fewest swaps that turn a knot into the unknot is its <b>unknotting number</b>: 1 for the trefoil and figure-eight, 2 for the cinquefoil, and no known quick formula in general.</p>
 <p class="small">Everything on this page is computed from the rope you drag, not looked up. The knot atlas identifies a knot by matching its Jones polynomial against the knots up to seven crossings it knows; a match is strong evidence, not proof.</p></div>`;
     requestAnimationFrame(drawSide);
   }
 
   // ---------- tabs
   function setTab(t) {
-    tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    tab = t; mode = 'slide'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     const M = $('main'); M.className = (t === 'atlas' || t === 'learn') ? 'wide' : (t === 'sandbox' || TABS[t]) ? '' : '';
     // restore stage structure
     const pg = $('#page'); pg.style.display = (t === 'atlas' || t === 'learn') ? 'block' : 'none';
     if (t === 'atlas') { atlas(); $('#left').innerHTML = ''; resize(); return; }
     if (t === 'learn') { learn(); $('#left').innerHTML = ''; resize(); return; }
-    $('#modes').style.display = '';
+    $('#modes').style.display = ''; $('#mflip').style.display = (t === 'tie' || t === 'sandbox') ? '' : 'none'; setMode('slide');
     lvl = null;
     if (t === 'sandbox') { sandboxLoad(true); renderLeft(); }
     else { const L = list(), first = L.find(l => !stars(l.id)) || L[0]; openLevel(first); }

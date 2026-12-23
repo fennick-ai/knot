@@ -341,8 +341,8 @@
   };
 
   // ---------- moves
-  const W = 6;
-  K.params = function (N, len) { const L0 = (len || TAU * 0.55 * N) / N; return { N, L0, lmax: L0 * 1.5, lmin: L0 * 0.45, bound: 0.97 }; };
+  K.W = 6;
+  K.params = function (N, len) { const L0 = (len || TAU * 0.55 * N) / N; return { N, L0, lmax: L0 * 1.5, lmin: L0 * 0.12, bound: 0.97 }; };
 
   function relaxEdges(P, fixed, prm, its) {
     const N = P.length;
@@ -386,8 +386,8 @@
     const N = S.ctrl.length;
     const cand = S.ctrl.map(p => ({ x: p.x, y: p.y, z: p.z }));
     const fixed = new Set([idx]);
-    for (let k = -W; k <= W; k++) {
-      const w = (1 + Math.cos(Math.PI * k / (W + 1))) / 2, q = cand[(idx + k + N) % N];
+    for (let k = -K.W; k <= K.W; k++) {
+      const w = (1 + Math.cos(Math.PI * k / (K.W + 1))) / 2, q = cand[(idx + k + N) % N];
       q.x += dx * w; q.y += dy * w;
     }
     relaxEdges(cand, fixed, prm, 8);
@@ -418,7 +418,7 @@
   // raise (dir>0) or sink (dir<0) the window around idx above/below everything it can
   K.lift = function (S, idx, dir) {
     const N = S.ctrl.length;
-    for (const win of [W + 2, W, 3, 2, 1, 0]) {
+    for (const win of [K.W + 2, K.W, 3, 2, 1, 0]) {
       const cand = S.ctrl.map(p => ({ x: p.x, y: p.y, z: p.z }));
       let ex = dir > 0 ? -Infinity : Infinity;
       for (const p of cand) ex = dir > 0 ? Math.max(ex, p.z) : Math.min(ex, p.z);
@@ -436,6 +436,24 @@
     return -1;
   };
 
+  // crossing change: lift the under strand above the over strand (NOT an isotopy: this is the unknotting operation)
+  K.flip = function (S, ci) {
+    const c = S.info.cr[ci]; if (!c) return false;
+    const N = S.ctrl.length, m = S.info.C.m, over = c.dz > 0;
+    const seg = over ? c.j : c.i, f = over ? c.u : c.t, pos = seg + f, idx = Math.round(pos / (m / N)) % N;
+    const zo = (over ? c.i : c.j), zoVal = S.info.C.z[zo] + (over ? c.t : c.u) * (S.info.C.z[(zo + 1) % m] - S.info.C.z[zo]);
+    const zuVal = S.info.C.z[seg] + f * (S.info.C.z[(seg + 1) % m] - S.info.C.z[seg]);
+    const target = zoVal + 0.2, delta = target - zuVal;
+    const cand = S.ctrl.map(p => ({ x: p.x, y: p.y, z: p.z })), R = 1, wts = [0.5, 1, 0.5];
+    const zAt = (P) => { const C2 = K.refine(P); return C2.z[seg] + f * (C2.z[(seg + 1) % m] - C2.z[seg]); };
+    const probe = cand.map(p => ({ ...p })); for (let k = -R; k <= R; k++) probe[(idx + k + N) % N].z += wts[k + R];
+    const gain = (zAt(probe) - zuVal) || 1;
+    const dd = delta / gain;
+    for (let k = -R; k <= R; k++) cand[(idx + k + N) % N].z += dd * wts[k + R];
+    renorm(cand); S.ctrl = cand; S.info = K.analyse(cand);
+    return true;
+  };
+
   // one pass of gentle smoothing; every vertex move must stay legal
   K.tidy = function (S, prm, curv) {
     prm = S.prm || prm;
@@ -447,10 +465,10 @@
       let tx = b.x - a.x, ty = b.y - a.y; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
       const tp = mx * tx + my * ty, np = (mx - tp * tx) * curv, nq = (my - tp * ty) * curv;
       const nx = p.x + 0.5 * tp * tx + 0.4 * np, ny = p.y + 0.5 * tp * ty + 0.4 * nq;
-      if (Math.hypot(nx - a.x, ny - a.y) < prm.lmin || Math.hypot(nx - b.x, ny - b.y) < prm.lmin) continue;
+      if (Math.hypot(nx - a.x, ny - a.y) < prm.lmin * 2.5 || Math.hypot(nx - b.x, ny - b.y) < prm.lmin * 2.5) continue;
       const cand = S.ctrl.slice(); cand[i] = { x: nx, y: ny, z: p.z };
       const info = K.analyse(cand);
-      if (K.legal(S.info, info)) { S.ctrl = cand; S.info = info; moved += Math.hypot(nx - p.x, ny - p.y); }
+      if (info.cr.length <= S.info.cr.length && K.legal(S.info, info)) { S.ctrl = cand; S.info = info; moved += Math.hypot(nx - p.x, ny - p.y); }
     }
     return moved;
   };
