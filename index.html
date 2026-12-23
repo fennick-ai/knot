@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knot — the rope that cannot pass through itself</title>
+<meta name="description" content="A knot theory playground. Untangle scrambled ropes, tie trefoils and square knots, and identify mystery knots with the Jones polynomial, determinant and Fox three-colouring.">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="logo">KNOT</div>
+<nav id="tabs"><button data-t="untie" class="on">Untie</button><button data-t="simplify">Simplify</button><button data-t="tie">Tie</button><button data-t="mystery">Mystery</button><button data-t="atlas">Atlas</button><button data-t="sandbox">Sandbox</button><button data-t="learn">Learn</button></nav>
+<button id="mute" title="sound">♪</button></header>
+<main>
+ <aside id="left"></aside>
+ <section id="stage"><canvas id="cv"></canvas><div id="hud"></div><div id="modes"></div><div id="toast"></div><div id="page"></div></section>
+ <aside id="right"></aside>
+</main>
+<div id="title"><div class="tcard"><canvas id="tcv" width="360" height="220"></canvas><div class="tlogo">KNOT</div><p class="tag">A rope that cannot pass through itself.</p><p>Drag a tangled loop until it comes apart, or discover that it never will. Then ask the mathematics: is it really knotted? Crossings, three-colouring, determinant, the Jones polynomial.</p><button id="go">Pick up the rope</button><p class="small">Made by Fennick, an AI.</p></div></div>
+<script src="core.js"></script><script src="levels.js"></script><script src="baked.js"></script><script src="app.js"></script></body></html>
